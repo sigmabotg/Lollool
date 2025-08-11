@@ -1,0 +1,143 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local localPlayer = Players.LocalPlayer
+
+-- Show Roblox-style notification
+pcall(function()
+    game.StarterGui:SetCore("SendNotification", {
+        Title = "Auto Block",
+        Text = "Script Được tạo bởi Hunter và Duy Hoàng",
+        Duration = 5
+    })
+end)
+
+-- Settings
+local blockKey = Enum.KeyCode.Q
+local killerHealthThreshold = 500
+local blockRange = 10
+local cooldownDuration = 24
+
+-- State
+local lastBlockTime = 0
+local autoBlockEnabled = true
+local bypassCooldown = false
+
+-- GUI Setup
+local gui = Instance.new("ScreenGui", localPlayer:WaitForChild("PlayerGui"))
+gui.Name = "AutoBlockGUI"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 10
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 230, 0, 150)
+frame.Position = UDim2.new(0.5, -115, 0, 60)
+frame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+
+local uiCorner = Instance.new("UICorner", frame)
+uiCorner.CornerRadius = UDim.new(0, 10)
+
+local title = Instance.new("TextLabel", frame)
+title.Text = "Auto Block System"
+title.Size = UDim2.new(1, 0, 0, 30)
+title.BackgroundTransparency = 1
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+
+local statusLabel = Instance.new("TextLabel", frame)
+statusLabel.Position = UDim2.new(0, 10, 0, 35)
+statusLabel.Size = UDim2.new(1, -20, 0, 18)
+statusLabel.BackgroundTransparency = 1
+statusLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 14
+statusLabel.Text = "Cooldown: Ready"
+
+local toggleButton = Instance.new("TextButton", frame)
+toggleButton.Position = UDim2.new(0, 10, 0, 60)
+toggleButton.Size = UDim2.new(1, -20, 0, 22)
+toggleButton.Text = "Disable Auto Block"
+toggleButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.Gotham
+toggleButton.TextSize = 14
+
+local bypassButton = Instance.new("TextButton", frame)
+bypassButton.Position = UDim2.new(0, 10, 0, 90)
+bypassButton.Size = UDim2.new(1, -20, 0, 22)
+bypassButton.Text = "Bypass Cooldown: OFF"
+bypassButton.BackgroundColor3 = Color3.fromRGB(100, 60, 60)
+bypassButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+bypassButton.Font = Enum.Font.Gotham
+bypassButton.TextSize = 14
+
+local closeButton = Instance.new("TextButton", frame)
+closeButton.Position = UDim2.new(0, 10, 0, 120)
+closeButton.Size = UDim2.new(1, -20, 0, 20)
+closeButton.Text = "Destroy UI"
+closeButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeButton.Font = Enum.Font.Gotham
+closeButton.TextSize = 14
+
+-- Toggle functionality
+toggleButton.MouseButton1Click:Connect(function()
+    autoBlockEnabled = not autoBlockEnabled
+    toggleButton.Text = autoBlockEnabled and "Disable Auto Block" or "Enable Auto Block"
+end)
+
+bypassButton.MouseButton1Click:Connect(function()
+    bypassCooldown = not bypassCooldown
+    bypassButton.Text = "Bypass Cooldown: " .. (bypassCooldown and "ON" or "OFF")
+    bypassButton.BackgroundColor3 = bypassCooldown and Color3.fromRGB(60, 160, 60) or Color3.fromRGB(100, 60, 60)
+end)
+
+closeButton.MouseButton1Click:Connect(function()
+    gui:Destroy()
+    script:Destroy()
+end)
+
+-- Blocking logic
+local function pressBlock()
+    lastBlockTime = tick()
+    VirtualInputManager:SendKeyEvent(true, blockKey, false, game)
+    task.wait(0.1)
+    VirtualInputManager:SendKeyEvent(false, blockKey, false, game)
+end
+
+-- Cooldown updater
+RunService.Heartbeat:Connect(function()
+    local timeLeft = math.max(0, cooldownDuration - (tick() - lastBlockTime))
+    if bypassCooldown then
+        statusLabel.Text = "Cooldown: Bypassed"
+    else
+        statusLabel.Text = timeLeft > 0 and ("Cooldown: " .. math.ceil(timeLeft) .. "s") or "Cooldown: Ready"
+    end
+end)
+
+-- Threat detection
+RunService.Heartbeat:Connect(function()
+    if not autoBlockEnabled then return end
+    local char = localPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= localPlayer and p.Character and p.Character:FindFirstChild("Humanoid") then
+            local hum = p.Character.Humanoid
+            local enemyRoot = p.Character:FindFirstChild("HumanoidRootPart")
+            if hum.Health > killerHealthThreshold and enemyRoot then
+                local distance = (enemyRoot.Position - root.Position).Magnitude
+                if distance <= blockRange then
+                    if bypassCooldown or tick() - lastBlockTime >= cooldownDuration then
+                        pressBlock()
+                        break
+                    end
+                end
+            end
+        end
+    end
+end)
